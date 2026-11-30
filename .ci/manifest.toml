@@ -28,6 +28,10 @@ visibility = "public"
 
 [[trigger-downstream]]
 ref = "develop"
+repo = "ecmwf/earthkit-geo"
+
+[[trigger-downstream]]
+ref = "develop"
 repo = "ecmwf/earthkit-data"
 
 [[trigger-downstream]]
