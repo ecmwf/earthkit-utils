@@ -2,10 +2,11 @@
 triggers = ["upstream-change", "rebuild-request"]
 
 [matrix.test.defaults]
+container = "eccr.ecmwf.int/public-ci-images/ubuntu24.04-base:latest"
 extras = "test"
 job-script = "./.ci/test.sh.j2"
-platform = "gh-ubuntu-26.04"
-runs-on = "ubuntu-26.04"
+platform = "ubuntu-24.04"
+runs-on = "ubuntu-latest"
 sccache = false
 
 [[matrix.test.include]]
