@@ -67,7 +67,7 @@ def ekd(monkeypatch):
 def in_tmp_path(tmp_path, monkeypatch):
     """Run each test in a directory holding the source files used in the tests, so they have relative paths."""
     monkeypatch.chdir(tmp_path)
-    for name in ("in.grib", "a:b.grib", "2020-01-01T00:00.grib", ":in.grib"):
+    for name in ("in.grib", "a:b.grib", "2020-01-01T00:00.grib", ":in.grib", "in[1].grib"):
         (tmp_path / name).touch()
 
 
@@ -130,9 +130,10 @@ def test_parse_index(value, expected):
     assert parse_index(value) == expected
 
 
-def test_parse_index_invalid():
+@pytest.mark.parametrize("value", ("x", "0:7:0", "::0"))
+def test_parse_index_invalid(value):
     with pytest.raises(click.BadParameter):
-        parse_index("x")
+        parse_index(value)
 
 
 @pytest.mark.parametrize(
@@ -163,7 +164,7 @@ def test_index_option(args, expected):
     assert received_by(*args, options=lambda: [index_option]) == {"index": expected}
 
 
-@pytest.mark.parametrize("value", ("a", "1,a", "1:2:3:4", "1.5"))
+@pytest.mark.parametrize("value", ("a", "1,a", "1:2:3:4", "1.5", "0:7:0"))
 def test_index_option_invalid(value):
     result, _ = run("--index", value, options=lambda: [index_option])
     assert result.exit_code == 2
@@ -198,6 +199,13 @@ def test_usage_positional():
     assert "--source-1" not in usage and "--target " not in usage
 
 
+def test_single_positional_source():
+    with pytest.raises(TypeError, match="only have one positional source"):
+        add_options([source_options("source_1", positional=True), source_options("source_2", positional=True)])(
+            lambda **kwargs: None
+        )
+
+
 @pytest.mark.parametrize("name", ("", "source-1", "1source"))
 @pytest.mark.parametrize("is_positional", (False, True))
 def test_invalid_name(name, is_positional):
@@ -214,6 +222,8 @@ def test_invalid_name(name, is_positional):
         ("in.grib", call("file", "in.grib")),
         ("file:in.grib", call("file", "in.grib")),
         ("file:*.grib", call("file", "*.grib")),
+        # an existing path is not taken as a glob pattern, although it contains '[' and ']'
+        ("in[1].grib", call("file", "in[1].grib")),
         # text before the first ':' that is not a valid name belongs to the path
         ("./a:b.grib", call("file", "./a:b.grib")),
         ("2020-01-01T00:00.grib", call("file", "2020-01-01T00:00.grib")),
@@ -249,6 +259,19 @@ def test_source(value, expected):
 )
 def test_target(value, expected):
     assert received_by("--source", "in.grib", "--target", value)["target"] == expected
+
+
+def test_source_expands_user(tmp_path, monkeypatch):
+    monkeypatch.setenv("HOME", str(tmp_path))
+    # passed as given: earthkit-data expands '~' itself
+    assert received_by("--source", "~/in.grib", "--target", "out.nc")["source"] == call("file", "~/in.grib")
+
+
+def test_target_expands_user(tmp_path, monkeypatch):
+    monkeypatch.setenv("HOME", str(tmp_path.parent))
+    result, _ = run("--source", "in.grib", "--target", f"~/{tmp_path.name}")
+    assert result.exit_code == 2
+    assert "is a directory" in result.output
 
 
 def test_short_flags():
@@ -295,6 +318,16 @@ def test_stdio():
     assert result.exit_code == 0, result.output + repr(result.exception)
 
 
+def test_stdin_terminal(monkeypatch):
+    class Terminal:
+        def isatty(self):
+            return True
+
+    monkeypatch.setattr(standard_args.sys, "stdin", Terminal())
+    with pytest.raises(click.BadParameter, match="nothing is piped"):
+        standard_args._parse_source("-")
+
+
 @pytest.mark.parametrize(
     "options, args, message",
     (
@@ -310,6 +343,9 @@ def test_stdio():
         (standard, ["--source", 'mars:{"param": ', "--target", "out.nc"], "Invalid JSON"),
         (standard, ["--source", "mars:[1, 2]", "--target", "out.nc"], "Expected a JSON object or a list of objects"),
         (standard, ["--source", "in.grib", "--target", 'zarr:[{"a": 1}]'], "Expected a JSON object"),
+        (standard, ["--source", '{"param": "2t"}', "--target", "out.nc"], "takes a path, not a JSON request"),
+        (standard, ["--source", 'file:{"param": "2t"}', "--target", "out.nc"], "takes a path, not a JSON request"),
+        (standard, ["--source", "in[2].grib", "--target", "out.nc"], "does not exist"),
         (standard, ["--source", 'cds:[{"dataset": "a"}, {"dataset": "b"}]', "-t", "out.nc"], "same 'dataset'"),
         (standard, ["--source", 'cds:[{"dataset": "a"}, {"year": "2020"}]', "-t", "out.nc"], "same 'dataset'"),
         (positional, ["--source-2", "in.grib"], "Missing argument 'SOURCE_1'"),
@@ -337,7 +373,8 @@ def test_target_to_target(ekd):
 
 
 def test_earthkit_data():
-    assert _earthkit_data() is pytest.importorskip("earthkit.data")
+    ekd = pytest.importorskip("earthkit.data")
+    assert _earthkit_data() is ekd
 
 
 def test_missing_earthkit_data(monkeypatch):
@@ -347,4 +384,5 @@ def test_missing_earthkit_data(monkeypatch):
 
 
 def test_standard_args_is_not_a_command_module():
+    # command_modules() lists the modules without importing them, so no command is registered
     assert "standard_args" not in command_modules()

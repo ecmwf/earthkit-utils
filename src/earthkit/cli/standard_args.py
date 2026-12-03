@@ -26,7 +26,8 @@ or target, ``file`` if not given. The command gets each source as the object ret
 :func:`earthkit.data.from_source`, and each target as a :class:`Target`.
 
 VALUE is passed to a source as its first argument, e.g. a path or a URL, or, if it is a JSON object (or list of
-objects), as its ``request``. Several sources are merged into a single ``multi`` source::
+objects), as its ``request``. A ``file`` source takes a path, with ``~`` expanded and glob patterns allowed, and
+no JSON. Several sources are merged into a single ``multi`` source::
 
     earthkit copy --source in.grib --target out.grib  # same as file:in.grib and file:out.grib
     earthkit copy --source url:https://myhost.int/file.nc --target out.nc
@@ -105,7 +106,7 @@ SOURCE_HELP = (
     'or as its request if it is a JSON object, e.g. \'mars:{"param": "2t", "levtype": "sfc"}\'. The '
     f"'{REQUEST_DATASET_KEY}' key of a JSON request, if any, is passed as the first argument, e.g. "
     '\'cds:{"dataset": "reanalysis-era5-single-levels", ...}\'. Several sources are merged. '
-    "'-' reads GRIB data from stdin."
+    "'-' reads GRIB data from stdin. A 'file' source takes a path, not JSON."
 )
 
 #: Help for a target, used by :func:`target_options` and in the docstrings of commands with a positional target,
@@ -210,10 +211,15 @@ def _pop_dataset(request: Any) -> tuple[list[Any], Any]:
 
 
 def _check_path(path: str, exists: bool) -> None:
-    """Check a source path exists (globs allowed), or a target path is not a directory."""
-    if exists and not glob.glob(os.path.expanduser(path)):
+    """Check a source path exists or matches a glob pattern, or a target path is not a directory.
+
+    ``~`` is expanded, as earthkit-data does. A path is checked as is before as a glob pattern, so that file names
+    containing ``[`` or ``]`` are found.
+    """
+    expanded = os.path.expanduser(path)
+    if exists and not (os.path.exists(expanded) or glob.glob(expanded)):
         raise click.BadParameter(f"Path {path!r} does not exist.")
-    if not exists and os.path.isdir(path):
+    if not exists and os.path.isdir(expanded):
         raise click.BadParameter(f"Path {path!r} is a directory.")
 
 
@@ -224,10 +230,16 @@ STDIO = "-"
 def _parse_source(value: str) -> tuple[tuple[Any, ...], dict[str, Any]]:
     """Turn a ``[NAME:]VALUE`` string into the arguments of :func:`earthkit.data.from_source`."""
     if value == STDIO:
+        if sys.stdin is not None and sys.stdin.isatty():
+            raise click.BadParameter("'-' reads data from stdin, but nothing is piped to it.")
         return ("stream", sys.stdin.buffer), {}
     name, value = _split_name(value)
     request = _parse_json(value, allow_list=True)
     if request is not None:
+        if name == "file":
+            raise click.BadParameter(
+                "A 'file' source takes a path, not a JSON request: give the name of the source, e.g. 'mars:{...}'."
+            )
         dataset, request = _pop_dataset(request)
         return (name, *dataset), {"request": request}
     if name == "file":
@@ -263,7 +275,21 @@ def _data_param(name: str, positional: bool, help: str, **attrs: Any) -> Callabl
         raise ValueError(f"name must be a valid Python identifier, got {name!r}")
     if positional:
         # click arguments have no help, the command docstring describes them
-        return click.argument(name, metavar=name.upper(), required=True, **attrs)
+        argument = click.argument(name, metavar=name.upper(), required=True, **attrs)
+        if attrs.get("nargs") != -1:
+            return argument
+
+        def _single_variadic(func: Any) -> Any:
+            # click cannot tell the values of two arguments taking any number of values apart
+            for param in getattr(func, "__click_params__", []):
+                if isinstance(param, click.Argument) and param.nargs == -1:
+                    raise TypeError(
+                        f"{name!r} and {param.name!r} both take any number of values: a command can only have one "
+                        "positional source, use source_options() without positional=True for the others"
+                    )
+            return argument(func)
+
+        return _single_variadic
     flags = [_SHORT_FLAGS[name]] if name in _SHORT_FLAGS else []
     return click.option(
         *flags, "--" + name.replace("_", "-"), name, required=True, metavar="[NAME:]VALUE", help=help, **attrs
@@ -281,8 +307,9 @@ def source_options(name: str = "source", *, positional: bool = False) -> Callabl
     and ``source_2``.
 
     With ``positional=True``, adds the ``NAME...`` positional argument instead, with ``name`` in upper case,
-    e.g. ``SOURCE``, taking one or more values. A command can only have one positional source, and must
-    describe it in its docstring, as click arguments have no help, e.g. with :data:`SOURCE_HELP`.
+    e.g. ``SOURCE``, taking one or more values. A command can only have one positional source, otherwise a
+    :class:`TypeError` is raised when the command is defined, and must describe it in its docstring, as click
+    arguments have no help, e.g. with :data:`SOURCE_HELP`.
     """
     return _data_param(
         name,
@@ -331,14 +358,18 @@ profile_option = click.option(
 def parse_index(value: str) -> int | list[int] | slice:
     """Turn an index string into an int (``3``), a list (``4,5,8``) or a slice (``1:7``, ``::2``).
 
-    Slices exclude their STOP, as in Python. Raises :class:`click.BadParameter` for invalid values.
+    Slices exclude their STOP, as in Python. Raises :class:`click.BadParameter` for invalid values, including a
+    slice STEP of 0.
     """
     try:
         if ":" in value:
             parts = value.split(":")
             if len(parts) > 3:
                 raise ValueError
-            return slice(*(int(p) if p.strip() else None for p in parts))
+            index = slice(*(int(p) if p.strip() else None for p in parts))
+            if index.step == 0:
+                raise click.BadParameter(f"The STEP of a slice cannot be 0, got {value!r}")
+            return index
         if "," in value:
             return [int(p) for p in value.split(",")]
         return int(value)

@@ -75,6 +75,8 @@ urls.Repository = "https://github.com/ecmwf/earthkit-utils/"
 
 [tool.coverage.run]
 branch = "true"
+# command modules written to a temporary directory by tests/test_cli_main.py
+omit = ["*/earthkit/cli/zz_*"]
 
 [tool.isort]
 profile = "black"
@@ -108,7 +110,7 @@ lint.select = [
 preview = true
 
 [tool.setuptools.packages.find]
-include = ["earthkit.utils", "earthkit.cli"]
+include = ["earthkit.utils*", "earthkit.cli*"]
 where = ["src/"]
 
 [tool.setuptools_scm]

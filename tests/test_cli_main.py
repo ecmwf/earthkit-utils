@@ -13,7 +13,8 @@ import textwrap
 import pytest
 from click.testing import CliRunner
 
-from earthkit.cli.main import earthkit
+from earthkit.cli import main
+from earthkit.cli.main import distribution, earthkit
 
 GOOD_MODULE = """
 import click
@@ -38,6 +39,7 @@ def command_modules(tmp_path, monkeypatch):
     Returns a function taking the source of each module by name.
     """
     monkeypatch.setattr(earthkit, "_discovered", False)
+    monkeypatch.setattr(earthkit, "_warned", False)
     monkeypatch.setattr(earthkit, "_failed", {})
     monkeypatch.setattr(earthkit, "commands", dict(earthkit.commands))
     installed = []
@@ -79,10 +81,8 @@ def test_broken_module_does_not_break_other_commands(command_modules):
 
     assert result.exit_code == 0, result.output
     assert result.stdout == "hello\n"
-    assert result.stderr == (
-        "Warning: the commands of earthkit-zz_broken could not be loaded: "
-        "ModuleNotFoundError: No module named 'earthkit_missing_dependency_for_tests'\n"
-    )
+    # Running a command that loaded is silent
+    assert result.stderr == ""
 
 
 def test_broken_module_help(command_modules):
@@ -93,7 +93,10 @@ def test_broken_module_help(command_modules):
     assert result.exit_code == 0, result.output
     assert "zz-hello" in result.stdout
     # The modules are imported once, although listing the commands looks each of them up
-    assert result.stderr.count("could not be loaded") == 1
+    assert result.stderr == (
+        "Warning: the commands of earthkit-zz_broken could not be loaded: "
+        "ModuleNotFoundError: No module named 'earthkit_missing_dependency_for_tests'\n"
+    )
 
 
 def test_broken_module_info(command_modules):
@@ -139,3 +142,51 @@ def test_known_command_error_is_unchanged(command_modules):
     assert result.exit_code == 2
     assert "No such option" in result.stderr and "--bogus" in result.stderr
     assert "It may be provided by" not in result.stderr
+
+
+def test_info_lists_installed_packages(command_modules, monkeypatch):
+    command_modules(zz_good=GOOD_MODULE)
+    # earthkit-zz-other has no command module, earthkit-zz_good is not installed (e.g. an editable install)
+    monkeypatch.setattr(main, "_installed_packages", lambda: {"earthkit-utils": "1.0", "earthkit-zz-other": "2.0"})
+
+    result = _invoke("info")
+
+    assert result.exit_code == 0, result.output
+    lines = {line.split()[0]: line.split(None, 1)[1] for line in result.stdout.splitlines()}
+    assert lines["earthkit-utils"].startswith("1.0") and lines["earthkit-utils"].endswith("(commands: info)")
+    assert lines["earthkit-zz-other"] == "2.0"
+    assert lines["earthkit-zz_good"] == "unknown  (commands: zz-hello)"
+
+
+def test_distribution(monkeypatch):
+    monkeypatch.setattr(main, "_installed_modules", lambda: {"zz_mod": "earthkit-zz-package"})
+    # from the files recorded for the distribution
+    assert distribution("zz_mod") == "earthkit-zz-package"
+    # from the naming convention otherwise
+    assert distribution("zz_other") == "earthkit-zz_other"
+    assert distribution("main") == distribution("standard_args") == "earthkit-utils"
+
+
+def test_installed_modules():
+    # earthkit-utils is installed in the test environment, possibly in editable mode, which records no file
+    assert main._installed_modules().get("main", "earthkit-utils") == "earthkit-utils"
+
+
+def test_regular_package_warning(command_modules, monkeypatch):
+    import earthkit.cli
+
+    command_modules(zz_good=GOOD_MODULE)
+    monkeypatch.setattr(earthkit.cli, "__file__", "/site-packages/earthkit/cli/__init__.py", raising=False)
+
+    result = _invoke("zz-hello")
+
+    assert result.exit_code == 0, result.output
+    assert "earthkit.cli must be a namespace package" in result.stderr
+
+
+def test_version():
+    result = _invoke("-V")
+
+    assert result.exit_code == 0, result.output
+    assert result.stdout.startswith("earthkit-utils ")
+    assert "earthkit info" in result.stdout

@@ -29,26 +29,32 @@ ignored. Commands should use the shared arguments and options of :mod:`earthkit.
 
 A package with many commands can instead install a sub-package ``earthkit/cli/<name>/``, whose
 ``__init__.py`` imports the submodules that register the commands. Only ``earthkit.cli.<name>`` itself is
-imported by the discovery, and the commands of all its submodules are attributed to ``earthkit-<name>``.
+imported by the discovery, and the commands of all its submodules are attributed to the package that installs it.
 
 Because these modules live outside of the ``earthkit.<package>`` packages, importing them does not run the
 ``__init__`` of those packages. They should only import :mod:`click` and light standard library modules at
 module level and import any heavy dependency (including the contributing package itself) inside the command
-functions, so that ``earthkit -h`` stays fast. A module that fails to import is skipped with a warning, so that a
-broken package does not break the commands of the other packages.
+functions, so that ``earthkit -h`` stays fast. A module that fails to import is skipped, so that a broken
+package does not break the commands of the other packages: it is reported when the commands are listed, by
+``earthkit info``, and in the error for an unknown command.
+
+Neither ``earthkit`` nor ``earthkit.cli`` may have an ``__init__.py``: a package that ships one hides the modules
+of all the other packages.
 """
 
 from __future__ import annotations
 
+import functools
 import importlib
-import pkgutil
+import re
 import warnings
-from importlib import metadata
+from collections.abc import Mapping
+from types import MappingProxyType
 from typing import Any
 
 import click
 
-__all__ = ["EarthkitCLI", "command_modules", "earthkit", "main"]
+__all__ = ["EarthkitCLI", "command_modules", "distribution", "earthkit", "main"]
 
 #: Modules of ``earthkit.cli`` that are not command modules.
 _RESERVED = frozenset({"main", "standard_args"})
@@ -56,6 +62,8 @@ _RESERVED = frozenset({"main", "standard_args"})
 
 def command_modules() -> list[str]:
     """Return the sorted names of the ``earthkit.cli`` modules, as merged from all installed packages."""
+    import pkgutil
+
     import earthkit.cli as namespace
 
     return sorted(
@@ -65,6 +73,51 @@ def command_modules() -> list[str]:
     )
 
 
+def _normalise(name: str) -> str:
+    """Return the normalised name of a distribution, e.g. ``earthkit-data`` for ``earthkit_data``."""
+    return re.sub(r"[-_.]+", "-", name).lower()
+
+
+@functools.cache
+def _installed_modules() -> dict[str, str]:
+    """Return the distributions that install the ``earthkit.cli`` modules, by module name.
+
+    Read from the files recorded for the installed distributions. Editable installs do not record their files,
+    so their modules are missing.
+    """
+    from importlib import metadata
+
+    owners: dict[str, str] = {}
+    for dist in metadata.distributions():
+        for file in dist.files or ():
+            if len(file.parts) > 2 and file.parts[:2] == ("earthkit", "cli") and not file.parts[2].startswith("_"):
+                owners.setdefault(file.parts[2].removesuffix(".py"), _normalise(dist.metadata["Name"] or ""))
+    return owners
+
+
+def distribution(module: str) -> str:
+    """Return the name of the distribution that installs the ``earthkit.cli`` module ``module``.
+
+    Falls back to ``earthkit-<module>``, the naming convention of the command modules, when the files of the
+    distribution are not recorded, e.g. for an editable install.
+    """
+    if module in _RESERVED:
+        return "earthkit-utils"
+    return _installed_modules().get(module, f"earthkit-{module}")
+
+
+def _installed_packages() -> dict[str, str]:
+    """Return the versions of the installed earthkit distributions, by normalised name."""
+    from importlib import metadata
+
+    packages: dict[str, str] = {}
+    for dist in metadata.distributions():
+        name = _normalise(dist.metadata["Name"] or "")
+        if name == "earthkit" or name.startswith("earthkit-"):
+            packages.setdefault(name, dist.version)
+    return packages
+
+
 class EarthkitCLI(click.Group):
     """
     A :class:`click.Group` that imports all ``earthkit.cli`` modules on first use.
@@ -72,16 +125,23 @@ class EarthkitCLI(click.Group):
     The modules register their commands on the group when they are imported. If two commands are registered
     under the same name, the first one wins and a warning is emitted.
 
-    A module that fails to import, e.g. because of a missing dependency, is skipped with a warning on stderr, so
-    that the commands of the other packages keep working. ``earthkit info`` lists the modules that failed, and
-    the error for an unknown command names their packages, as they may provide it.
+    A module that fails to import, e.g. because of a missing dependency, is skipped, so that the commands of the
+    other packages keep working. Running another command stays silent; listing the commands (``earthkit -h``)
+    prints a warning on stderr, ``earthkit info`` shows the error next to the package, and the error for an
+    unknown command names the packages that failed, as they may provide it.
     """
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
         self._discovered = False
+        self._warned = False
         #: The modules that failed to import, by name, with their error.
         self._failed: dict[str, Exception] = {}
+
+    @property
+    def failed(self) -> Mapping[str, Exception]:
+        """The ``earthkit.cli`` modules that failed to import, by name, with their error."""
+        return MappingProxyType(self._failed)
 
     def add_command(self, cmd: click.Command, name: str | None = None) -> None:
         key = name or cmd.name
@@ -91,26 +151,36 @@ class EarthkitCLI(click.Group):
             return
         super().add_command(cmd, name)
 
-    def _discover(self) -> None:
+    def discover(self) -> None:
+        """Import the ``earthkit.cli`` modules, once, which registers their commands on the group."""
         if self._discovered:
             return
         self._discovered = True
+        _check_namespace()
         for name in command_modules():
             try:
                 importlib.import_module(f"earthkit.cli.{name}")
             except Exception as error:  # a broken package must not break the commands of the other packages
                 self._failed[name] = error
-                click.echo(
-                    f"Warning: the commands of earthkit-{name} could not be loaded: {_describe(error)}",
-                    err=True,
-                )
+
+    def _warn_failed(self) -> None:
+        """Print a warning on stderr for each module that failed to import, once."""
+        if self._warned:
+            return
+        self._warned = True
+        for name, error in self._failed.items():
+            click.echo(
+                f"Warning: the commands of {distribution(name)} could not be loaded: {_describe(error)}", err=True
+            )
 
     def list_commands(self, ctx: click.Context) -> list[str]:
-        self._discover()
+        self.discover()
+        if not ctx.resilient_parsing:  # not during shell completion
+            self._warn_failed()
         return super().list_commands(ctx)
 
     def get_command(self, ctx: click.Context, cmd_name: str) -> click.Command | None:
-        self._discover()
+        self.discover()
         return super().get_command(ctx, cmd_name)
 
     def resolve_command(
@@ -121,7 +191,7 @@ class EarthkitCLI(click.Group):
         except click.UsageError as error:
             # An unknown command may be one of those of a module that failed to import
             if self._failed and args and not args[0].startswith("-") and args[0] not in self.commands:
-                packages = ", ".join(f"earthkit-{name}" for name in self._failed)
+                packages = ", ".join(distribution(name) for name in self._failed)
                 error.message += f" It may be provided by {packages}, whose commands could not be loaded."
             raise
 
@@ -131,8 +201,33 @@ def _describe(error: Exception) -> str:
     return f"{type(error).__name__}: {error}"
 
 
+def _check_namespace() -> None:
+    """Warn if ``earthkit`` or ``earthkit.cli`` is a regular package, which hides the modules of other packages.
+
+    This only catches an ``__init__.py`` next to earthkit-utils: one on another entry of ``sys.path`` makes
+    ``earthkit.cli.main`` itself impossible to import, before any of this code runs.
+    """
+    import earthkit
+    import earthkit.cli
+
+    for package in (earthkit, earthkit.cli):
+        if getattr(package, "__file__", None):
+            click.echo(
+                f"Warning: {package.__name__} must be a namespace package, but {package.__file__} makes it a "
+                "regular package, which hides the earthkit commands installed elsewhere",
+                err=True,
+            )
+
+
 @click.group(cls=EarthkitCLI, name="earthkit", context_settings={"help_option_names": ["-h", "--help"]})
-@click.version_option(None, "-V", "--version", package_name="earthkit-utils", prog_name="earthkit-utils")
+@click.version_option(
+    None,
+    "-V",
+    "--version",
+    package_name="earthkit-utils",
+    prog_name="earthkit-utils",
+    message="%(prog)s %(version)s (run 'earthkit info' for the versions of the other earthkit packages)",
+)
 def earthkit() -> None:
     """Command line interface for the earthkit ecosystem.
 
@@ -143,25 +238,25 @@ def earthkit() -> None:
 
 @earthkit.command()
 def info() -> None:
-    """List the installed earthkit packages and the commands they provide."""
-    earthkit._discover()
-    owners: dict[str, list[str]] = {}
+    """List the installed earthkit packages, their versions and the commands they provide."""
+    earthkit.discover()
+    commands: dict[str, list[str]] = {}
     for cmd_name, command in earthkit.commands.items():
         module = getattr(command.callback, "__module__", None) or ""
-        # Commands may be defined in submodules of a command package, e.g. earthkit.cli.transforms.temporal
-        owners.setdefault(module.removeprefix("earthkit.cli.").split(".")[0], []).append(cmd_name)
+        if module.startswith("earthkit.cli."):
+            # Commands may be defined in submodules of a command package, e.g. earthkit.cli.transforms.temporal
+            commands.setdefault(distribution(module.split(".")[2]), []).append(cmd_name)
+    failed = {distribution(name): error for name, error in earthkit.failed.items()}
 
-    for name in ("utils", *command_modules()):
-        try:
-            version = metadata.version(f"earthkit-{name}")
-        except metadata.PackageNotFoundError:
-            version = "unknown"
-        line = f"earthkit-{name:<12} {version}"
-        commands = ", ".join(sorted(owners.get(name, []))) if name != "utils" else ""
-        if commands:
-            line += f"  (commands: {commands})"
-        if name in earthkit._failed:
-            line += f"  (failed to load: {_describe(earthkit._failed[name])})"
+    packages = _installed_packages()
+    names = sorted({*packages, *commands, *failed})
+    width = max(len(name) for name in names)
+    for name in names:
+        line = f"{name:<{width}}  {packages.get(name, 'unknown')}"
+        if name in commands:
+            line += f"  (commands: {', '.join(sorted(commands[name]))})"
+        if name in failed:
+            line += f"  (failed to load: {_describe(failed[name])})"
         click.echo(line)
 
 
