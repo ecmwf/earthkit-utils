@@ -39,17 +39,13 @@ ref = "develop"
 repo = "ecmwf/earthkit-transforms"
 
 [[trigger-downstream]]
-ref = "main"
-repo = "ecmwf/earthkit-workflows"
-
-[[trigger-downstream]]
-ref = "develop"
-repo = "ecmwf/earthkit-hydro"
-
-[[trigger-downstream]]
 ref = "develop"
 repo = "ecmwf/earthkit-meteo"
 
 [[trigger-downstream]]
 ref = "develop"
 repo = "ecmwf/earthkit"
+
+[[trigger-downstream]]
+ref = "develop"
+repo = "ecmwf/earthkit-plots"
