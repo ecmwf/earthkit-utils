@@ -12,6 +12,8 @@ from __future__ import annotations
 from collections.abc import Sequence
 from typing import Any
 
+from earthkit.utils._typing import Array
+
 
 class UnknownPatchedNamespace:
     def __init__(self, xp: Any) -> None:
@@ -34,7 +36,7 @@ class UnknownPatchedNamespace:
     def _earthkit_array_namespace_name(self) -> str:
         return self.xp.__name__
 
-    def polyval(self, x: Any, c: Any) -> Any:
+    def polyval(self, x: Array, c: Array) -> Array:
         """Evaluation of a polynomial using Horner's scheme.
 
         If ``c`` is of length ``n + 1``, this function returns the value
@@ -68,7 +70,7 @@ class UnknownPatchedNamespace:
             c0 = c[-i] + c0 * x
         return c0
 
-    def percentile(self, a: Any, q: Any, axis: int | None = None) -> Any:
+    def percentile(self, a: Array, q: float | Array, axis: int | None = None) -> Array:
         """Compute percentiles by calling the quantile function."""
         if axis is None:
             axis = 0
@@ -88,10 +90,10 @@ class UnknownPatchedNamespace:
 
         return (1 - weight) * a_low + weight * a_high
 
-    def quantile(self, a: Any, q: Any, axis: int | None = None) -> Any:
+    def quantile(self, a: Array, q: float | Array, axis: int | None = None) -> Array:
         return self.percentile(a, q * 100, axis=axis)
 
-    def histogram2d(self, x: Any, y: Any, *, bins: int | Sequence[int] = 10) -> Any:
+    def histogram2d(self, x: Array, y: Array, *, bins: int | Sequence[int] = 10) -> tuple[Array, ...]:
         """Compute a 2D histogram.
 
         Parameters
@@ -107,7 +109,7 @@ class UnknownPatchedNamespace:
         """
         return self.xp.histogramdd(self.xp.stack([x, y]).T, bins=bins)
 
-    def histogramdd(self, x: Any, *, bins: int | Sequence[int] = 10) -> tuple[Any, list[Any]]:
+    def histogramdd(self, x: Array, *, bins: int | Sequence[int] = 10) -> tuple[Array, list[Array]]:
         N, D = x.shape
 
         if isinstance(bins, int):
@@ -136,7 +138,7 @@ class UnknownPatchedNamespace:
 
         return H, edges
 
-    def size(self, x: Any) -> int | None:
+    def size(self, x: Array) -> int | None:
         """Return the size of an array."""
         # array.size is part of array api spec
         # but in practice not all backends implement it yet
@@ -144,7 +146,7 @@ class UnknownPatchedNamespace:
         # in order to be able to patch it if needed
         return x.size
 
-    def shape(self, x: Any) -> tuple[int | None, ...]:
+    def shape(self, x: Array) -> tuple[int | None, ...]:
         """Return the shape of an array."""
         # array.shape is part of array api spec
         # but in practice not all backends implement it yet
@@ -152,7 +154,7 @@ class UnknownPatchedNamespace:
         # in order to be able to patch it if needed
         return x.shape
 
-    def to_device(self, x: Any, device: Any, **kwargs: Any) -> Any:
+    def to_device(self, x: Array, device: Any, **kwargs: Any) -> Array:
         # array.to_device(device, **kwargs) is part of array api spec
         # but in practice not all backends implement it yet
         # therefore we provide this function
@@ -177,22 +179,24 @@ class UnknownPatchedNamespace:
         # in order to be able to patch it if needed
         return x.dtype
 
-    def isclose(self, x: Any, y: Any, *, rtol: float = 1e-5, atol: float = 1e-8, equal_nan: bool = False) -> Any:
+    def isclose(self, x: Array, y: Array, *, rtol: float = 1e-5, atol: float = 1e-8, equal_nan: bool = False) -> Array:
         result = self.xp.abs(x - y) <= atol + rtol * self.xp.abs(y)
         if equal_nan:
             nan_mask = self.xp.isnan(x) & self.xp.isnan(y)
             result = result | nan_mask
         return result
 
-    def allclose(self, x: Any, y: Any, *, rtol: float = 1e-5, atol: float = 1e-8, equal_nan: bool = False) -> Any:
+    def allclose(
+        self, x: Array, y: Array, *, rtol: float = 1e-5, atol: float = 1e-8, equal_nan: bool = False
+    ) -> bool | Array:
         return self.xp.all(self.isclose(x, y, rtol=rtol, atol=atol, equal_nan=equal_nan))
 
-    def deg2rad(self, x: Any) -> Any:
+    def deg2rad(self, x: Array) -> Array:
         from earthkit.utils.constants import radian
 
         return x * radian
 
-    def rad2deg(self, x: Any) -> Any:
+    def rad2deg(self, x: Array) -> Array:
         from earthkit.utils.constants import degree
 
         return x * degree

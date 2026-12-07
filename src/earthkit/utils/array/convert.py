@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from earthkit.utils._typing import Array
 from earthkit.utils.array.array_namespace import _get_array_name
 from earthkit.utils.array.array_namespace import array_namespace as array_namespace_func
 from earthkit.utils.array.converter import _CONVERTERS, FromUnknownConverter
@@ -25,7 +26,7 @@ def _get_converter(source_array_namespace: Any) -> type[FromUnknownConverter]:
         raise ValueError(f"Unknown array backend: {source_array_namespace._earthkit_array_namespace_name}")
 
 
-def convert(array: Any, *, device: Any = None, array_namespace: Any = None, **kwargs: Any) -> Any:
+def convert(array: Array, *, device: Any = None, array_namespace: Any = None, **kwargs: Any) -> Array:
     """Return a copy/view of a converted array.
 
     Parameters

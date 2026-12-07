@@ -11,6 +11,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from typing import Any
 
+from earthkit.utils._typing import Array
 from earthkit.utils.array.namespace.unknown import UnknownPatchedNamespace
 from earthkit.utils.decorators import thread_safe_cached_property
 
@@ -29,7 +30,7 @@ class PatchedTorchNamespace(UnknownPatchedNamespace):
     def _earthkit_array_namespace_name(self) -> str:
         return "torch"
 
-    def sign(self, x: Any, *args: Any, **kwargs: Any) -> Any:
+    def sign(self, x: Array, *args: Any, **kwargs: Any) -> Array:
         """Reimplement the sign function to handle NaNs.
 
         The problem is that torch.sign returns 0 for NaNs, but the array API
@@ -39,33 +40,33 @@ class PatchedTorchNamespace(UnknownPatchedNamespace):
         r[self.xp.isnan(x)] = self.xp.nan
         return r
 
-    def percentile(self, a: Any, q: Any, axis: int | None = None) -> Any:
+    def percentile(self, a: Array, q: float | Array, axis: int | None = None) -> Array:
         return self.xp.quantile(a, q / 100, dim=axis)
 
-    def quantile(self, a: Any, q: Any, axis: int | None = None) -> Any:
+    def quantile(self, a: Array, q: float | Array, axis: int | None = None) -> Array:
         return self.xp.quantile(a, q, dim=axis)
 
-    def size(self, x: Any) -> int:
+    def size(self, x: Array) -> int:
         """Return the size of an array."""
         return x.numel()
 
-    def shape(self, x: Any) -> tuple[int, ...]:
+    def shape(self, x: Array) -> tuple[int, ...]:
         """Return the shape of an array."""
         return tuple(x.shape)
 
-    def histogramdd(self, x: Any, *, bins: int | Sequence[int] = 10) -> Any:
+    def histogramdd(self, x: Array, *, bins: int | Sequence[int] = 10) -> tuple[Array, list[Array]]:
         return self.xp.histogramdd(x, bins=bins)
 
-    def to_device(self, x: Any, device: Any, **kwargs: Any) -> Any:
+    def to_device(self, x: Array, device: Any, **kwargs: Any) -> Array:
         return x.to(device, **kwargs)
 
-    def rad2deg(self, x: Any) -> Any:
+    def rad2deg(self, x: Array) -> Array:
         return self.xp.rad2deg(x)
 
-    def deg2rad(self, x: Any) -> Any:
+    def deg2rad(self, x: Array) -> Array:
         return self.xp.deg2rad(x)
 
-    def choice(self, a: Any, size: int, replace: bool = True, generator: Any = None) -> Any:
+    def choice(self, a: int | Array, size: int, replace: bool = True, generator: Any = None) -> Array:
         kwargs: dict[str, Any] = {}
         if not isinstance(a, int):
             kwargs["device"] = self.device(a)

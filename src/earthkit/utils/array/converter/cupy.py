@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from earthkit.utils._typing import Array
 from earthkit.utils.array.converter.unknown import FromUnknownConverter
 
 
@@ -17,19 +18,19 @@ class FromCupyConverter(FromUnknownConverter):
     def __init__(self, xp_target: Any) -> None:
         super().__init__(xp_target)
 
-    def to_numpy(self, array: Any, **kwargs: Any) -> Any:
+    def to_numpy(self, array: Array, **kwargs: Any) -> Array:
         return array.get()
 
-    def to_cupy(self, array: Any, **kwargs: Any) -> Any:
+    def to_cupy(self, array: Array, **kwargs: Any) -> Array:
         return array
 
-    def to_torch(self, array: Any, **kwargs: Any) -> Any:
+    def to_torch(self, array: Array, **kwargs: Any) -> Array:
         # TODO: add device handling
         from torch.utils.dlpack import from_dlpack
 
         return from_dlpack(array.toDlpack())
 
-    def to_jax(self, array: Any, **kwargs: Any) -> Any:
+    def to_jax(self, array: Array, **kwargs: Any) -> Array:
         # TODO: add device handling
         from jax.dlpack import from_dlpack
 

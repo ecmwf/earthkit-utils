@@ -12,6 +12,7 @@ from typing import Any
 
 import array_api_compat
 
+from earthkit.utils._typing import Array
 from earthkit.utils.array.namespace import _DEFAULT_NAMESPACE, _NAMESPACES, UnknownPatchedNamespace
 
 
@@ -29,7 +30,7 @@ def _get_array_name(xp: Any) -> str:
         return name
 
 
-def _get_namespace_from_array(*arrays: Any) -> UnknownPatchedNamespace:
+def _get_namespace_from_array(*arrays: Array) -> UnknownPatchedNamespace:
     xp = array_api_compat.array_namespace(*arrays)
     namespace = _NAMESPACES.get(_get_array_name(xp))
     if namespace is None:

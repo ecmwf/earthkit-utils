@@ -15,11 +15,12 @@ from typing import TYPE_CHECKING, Any, TypeAlias, TypeVar, Union
 
 import pint
 
+from earthkit.utils._typing import ArrayLike
+
 from .units import Q_, StrUnits, Units
 
 LOG = logging.getLogger(__name__)
 
-ArrayLike: TypeAlias = Any
 UnitLike: TypeAlias = Union[str, pint.Unit, Units]
 UnitSpec: TypeAlias = Union[UnitLike, dict[str, UnitLike], None]
 

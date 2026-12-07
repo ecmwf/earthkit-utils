@@ -11,6 +11,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from typing import Any
 
+from earthkit.utils._typing import Array
 from earthkit.utils.array.namespace.unknown import UnknownPatchedNamespace
 from earthkit.utils.decorators import thread_safe_cached_property
 
@@ -29,21 +30,21 @@ class PatchedCupyNamespace(UnknownPatchedNamespace):
     def _earthkit_array_namespace_name(self) -> str:
         return "cupy"
 
-    def polyval(self, *args: Any, **kwargs: Any) -> Any:
+    def polyval(self, *args: Any, **kwargs: Any) -> Array:
         from cupy.polynomial.polynomial import polyval
 
         return polyval(*args, **kwargs)
 
-    def percentile(self, a: Any, q: Any, axis: int | None = None) -> Any:
+    def percentile(self, a: Array, q: float | Array, axis: int | None = None) -> Array:
         return self.xp.percentile(a, q, axis=axis)
 
-    def quantile(self, a: Any, q: Any, axis: int | None = None) -> Any:
+    def quantile(self, a: Array, q: float | Array, axis: int | None = None) -> Array:
         return self.xp.quantile(a, q, axis=axis)
 
-    def histogram2d(self, x: Any, y: Any, *, bins: int | Sequence[int] = 10) -> Any:
+    def histogram2d(self, x: Array, y: Array, *, bins: int | Sequence[int] = 10) -> tuple[Array, ...]:
         return self.xp.histogram2d(x, y, bins=bins)
 
-    def histogramdd(self, x: Any, *, bins: int | Sequence[int] = 10) -> Any:
+    def histogramdd(self, x: Array, *, bins: int | Sequence[int] = 10) -> tuple[Array, list[Array]]:
         return self.xp.histogramdd(x, bins=bins)
 
     def asarray(self, *args: Any, **kwargs: Any) -> Any:
@@ -59,15 +60,15 @@ class PatchedCupyNamespace(UnknownPatchedNamespace):
         else:
             return self.xp.asarray(*args, **kwargs)
 
-    def to_device(self, x: Any, device: Any, **kwargs: Any) -> Any:
+    def to_device(self, x: Array, device: Any, **kwargs: Any) -> Array:
         return self.asarray(x, device=device, **kwargs)
 
-    def rad2deg(self, x: Any) -> Any:
+    def rad2deg(self, x: Array) -> Array:
         return self.xp.rad2deg(x)
 
-    def deg2rad(self, x: Any) -> Any:
+    def deg2rad(self, x: Array) -> Array:
         return self.xp.deg2rad(x)
 
-    def choice(self, a: Any, size: int, replace: bool = True, generator: Any = None) -> Any:
+    def choice(self, a: int | Array, size: int, replace: bool = True, generator: Any = None) -> Array:
         rng = self.xp.default_rng() if generator is None else generator
         return rng.choice(a, size=size, replace=replace)

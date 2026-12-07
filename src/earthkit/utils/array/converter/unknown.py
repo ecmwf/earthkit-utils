@@ -11,6 +11,8 @@ from __future__ import annotations
 
 from typing import Any
 
+from earthkit.utils._typing import Array
+
 
 class FromUnknownConverter:
     def __init__(self, xp_target: Any) -> None:
@@ -18,7 +20,7 @@ class FromUnknownConverter:
         # self.xp_source = xp_source
         self.xp_target = xp_target
 
-    def to(self, array: Any, target_backend: str, **kwargs: Any) -> Any:
+    def to(self, array: Array, target_backend: str, **kwargs: Any) -> Array:
         method_name = f"to_{target_backend}"
         if hasattr(self, method_name):
             method = getattr(self, method_name)
@@ -26,7 +28,7 @@ class FromUnknownConverter:
         else:
             return self.to_unknown(array, **kwargs)
 
-    def _default_convert(self, xp: Any, array: Any, **kwargs: Any) -> Any:
+    def _default_convert(self, xp: Any, array: Array, **kwargs: Any) -> Array:
         """Default attempt to convert from other backend to this backend.
 
         Process is the following:
@@ -51,23 +53,23 @@ class FromUnknownConverter:
                     except Exception:
                         return xp.array(numpy_array, **kwargs)
 
-    def to_unknown(self, array: Any, **kwargs: Any) -> Any:
+    def to_unknown(self, array: Array, **kwargs: Any) -> Array:
         return self._default_convert(self.xp_target, array, **kwargs)
 
-    def to_numpy(self, array: Any, **kwargs: Any) -> Any:
+    def to_numpy(self, array: Array, **kwargs: Any) -> Array:
         from earthkit.utils.array.namespace import _NUMPY_NAMESPACE
 
         return self._default_convert(_NUMPY_NAMESPACE, array, **kwargs)
 
-    def to_torch(self, array: Any, **kwargs: Any) -> Any:
+    def to_torch(self, array: Array, **kwargs: Any) -> Array:
         from earthkit.utils.array.namespace import _TORCH_NAMESPACE
 
         return self._default_convert(_TORCH_NAMESPACE, array, **kwargs)
 
-    def to_cupy(self, array: Any, **kwargs: Any) -> Any:
+    def to_cupy(self, array: Array, **kwargs: Any) -> Array:
         from earthkit.utils.array.namespace import _CUPY_NAMESPACE
 
         return self._default_convert(_CUPY_NAMESPACE, array, **kwargs)
 
-    def to_jax(self, array: Any, **kwargs: Any) -> Any:
+    def to_jax(self, array: Array, **kwargs: Any) -> Array:
         return self._default_convert(self.xp_target, array, **kwargs)
