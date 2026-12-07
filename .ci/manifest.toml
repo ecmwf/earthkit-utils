@@ -36,6 +36,10 @@ repo = "ecmwf/earthkit-data"
 
 [[trigger-downstream]]
 ref = "develop"
+repo = "ecmwf/earthkit-hydro"
+
+[[trigger-downstream]]
+ref = "develop"
 repo = "ecmwf/earthkit-transforms"
 
 [[trigger-downstream]]
