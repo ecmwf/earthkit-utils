@@ -23,7 +23,7 @@ OUTPUT_METADATA_KEYS = ["long_name", "standard_name", "units"]
 _XARRAY_UFUNC_OPTIONS = {"xarray_apply_ufunc_kwargs", "parameters", "attrs", "parameter_definitions"}
 
 
-def _describe(value: Any) -> str:
+def _describe(value: object) -> str:
     """Describe ``value`` for an error message: its repr and type name."""
     return f"{value!r} (type {type(value).__name__})"
 
@@ -54,7 +54,7 @@ def _infer_output_count(func: Callable[..., Any]) -> int:
     return 1
 
 
-def _normalise_attrs(attrs: Any, count: int, is_multi_output: bool) -> list[dict[str, Any] | None]:
+def _normalise_attrs(attrs: object, count: int, is_multi_output: bool) -> list[dict[str, Any] | None]:
     """Return a list of ``count`` attribute dicts (or None) from the user specified ``attrs``.
 
     ``attrs`` can be None, a dict (used for all outputs) or, for multi-output functions,

@@ -18,16 +18,12 @@ from typing import Any
 
 LOG = logging.getLogger(__name__)
 
-UNION_TYPES: list[Any]
-try:
-    UNION_TYPES = [T.Union, types.UnionType]
-except AttributeError:
-    # types.UnionType is not in versions of python<3.9
-    UNION_TYPES = [
-        T.Union,
-    ]
+# types accepted by isinstance, either for all arguments or per argument name
+ConvertTypes: T.TypeAlias = "type | tuple[type, ...] | dict[str, type | tuple[type, ...]]"
 
-EMPTY_TYPES: list[Any] = [inspect._empty]
+UNION_TYPES: list[object] = [T.Union, types.UnionType]
+
+EMPTY_TYPES: list[object] = [inspect._empty]
 
 
 # Consider moving these to earthkit-utils
@@ -47,7 +43,7 @@ def _ensure_tuple(input_item: Any) -> tuple[Any, ...]:
 
 def format_handler(
     kwarg_types: dict[str, Any] = {},
-    convert_types: None | tuple[Any, ...] | dict[str, tuple[Any, ...]] = None,
+    convert_types: ConvertTypes | None = None,
 ) -> Callable[[Callable[..., Any]], Callable[..., Any]]:
     """Transform the inputs to a function to match the requirements.
 
@@ -73,7 +69,7 @@ def format_handler(
     def decorator(function: Callable[..., Any]) -> Callable[..., Any]:
         def _wrapper(
             _kwarg_types: dict[str, Any],
-            _convert_types: None | tuple[Any, ...] | dict[str, tuple[Any, ...]],
+            _convert_types: ConvertTypes | None,
             *args: Any,
             **kwargs: Any,
         ) -> Any:

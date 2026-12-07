@@ -11,7 +11,7 @@ from __future__ import annotations
 import logging
 import sys
 from collections.abc import Hashable, Mapping
-from typing import TYPE_CHECKING, Any, TypeAlias, Union
+from typing import TYPE_CHECKING, Any, TypeAlias, TypeVar, Union
 
 import pint
 
@@ -22,6 +22,8 @@ LOG = logging.getLogger(__name__)
 ArrayLike: TypeAlias = Any
 UnitLike: TypeAlias = Union[str, pint.Unit, Units]
 UnitSpec: TypeAlias = Union[UnitLike, dict[str, UnitLike], None]
+
+_T = TypeVar("_T")
 
 if TYPE_CHECKING:
     import xarray  # type: ignore[import]
@@ -36,7 +38,7 @@ def _check_errors(errors: str) -> None:
         raise ValueError(f"errors must be 'raise' or 'ignore', got {errors!r}")
 
 
-def _not_converted(data: Any, errors: str, message: str) -> Any:
+def _not_converted(data: _T, errors: str, message: str) -> _T:
     """Raise ``message`` when ``errors="raise"``, otherwise log it and return ``data`` unchanged."""
     if errors == "raise":
         raise ValueError(message)

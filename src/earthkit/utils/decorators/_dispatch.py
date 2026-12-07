@@ -28,7 +28,7 @@ def is_module_loaded(module_name: str) -> bool:
     return module_name in sys.modules
 
 
-def _is_xarray(obj: Any) -> bool:
+def _is_xarray(obj: object) -> bool:
     if not is_module_loaded("xarray"):
         return False
 
@@ -41,7 +41,7 @@ def _is_xarray(obj: Any) -> bool:
     return isinstance(obj, (xr.DataArray, xr.Dataset))
 
 
-def _is_fieldlist(obj: Any) -> bool:
+def _is_fieldlist(obj: object) -> bool:
     if not is_module_loaded("earthkit.data"):
         return False
 
@@ -54,13 +54,13 @@ def _is_fieldlist(obj: Any) -> bool:
     return isinstance(obj, FieldList)
 
 
-def _is_array(obj: Any) -> bool:
+def _is_array(obj: object) -> bool:
     import array_api_compat
 
     return array_api_compat.is_array_api_obj(obj)
 
 
-def is_array_like(obj: Any) -> bool:
+def is_array_like(obj: object) -> bool:
     """Check if the object is array-like.
 
     True if it belongs to a known array namespace
@@ -81,7 +81,7 @@ class DataDispatcher(metaclass=ABCMeta):
 
     @staticmethod
     @abstractmethod
-    def match(obj: Any) -> bool:
+    def match(obj: object) -> bool:
         pass
 
     @abstractmethod
@@ -91,7 +91,7 @@ class DataDispatcher(metaclass=ABCMeta):
 
 class XArrayDispatcher(DataDispatcher):
     @staticmethod
-    def match(obj: Any) -> bool:
+    def match(obj: object) -> bool:
         return _is_xarray(obj)
 
     def dispatch(self, func: str, module: str, *args: Any, **kwargs: Any) -> Any:
@@ -101,7 +101,7 @@ class XArrayDispatcher(DataDispatcher):
 
 class FieldListDispatcher(DataDispatcher):
     @staticmethod
-    def match(obj: Any) -> bool:
+    def match(obj: object) -> bool:
         return _is_fieldlist(obj)
 
     def dispatch(self, func: str, module: str, *args: Any, **kwargs: Any) -> Any:
@@ -111,7 +111,7 @@ class FieldListDispatcher(DataDispatcher):
 
 class ArrayDispatcher(DataDispatcher):
     @staticmethod
-    def match(obj: Any) -> bool:
+    def match(obj: object) -> bool:
         return _is_array(obj)
 
     def dispatch(self, func: str, module: str, *args: Any, **kwargs: Any) -> Any:
@@ -121,7 +121,7 @@ class ArrayDispatcher(DataDispatcher):
 
 class ArrayLikeDispatcher(ArrayDispatcher):
     @staticmethod
-    def match(obj: Any) -> bool:
+    def match(obj: object) -> bool:
         return is_array_like(obj)
 
 

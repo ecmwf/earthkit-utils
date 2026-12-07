@@ -25,7 +25,9 @@ class UnknownPatchedNamespace:
         return getattr(self.xp, name)  # Delegate to underlying namespace
 
     # TODO: come up with a better way to compare namespaces
-    def __eq__(self, other: Any) -> bool:
+    def __eq__(self, other: object) -> bool:
+        if not isinstance(other, UnknownPatchedNamespace):
+            return NotImplemented
         return self._earthkit_array_namespace_name == other._earthkit_array_namespace_name
 
     @property
@@ -74,6 +76,8 @@ class UnknownPatchedNamespace:
 
         a = self.sort(a, axis=axis)
         n = self.shape(a)[axis]
+        if n is None:
+            raise ValueError("percentile requires the size of the reduction axis to be known")
         rank = (q / 100) * (n - 1)
         low = int(self.floor(rank))
         high = int(self.ceil(rank))
@@ -132,7 +136,7 @@ class UnknownPatchedNamespace:
 
         return H, edges
 
-    def size(self, x: Any) -> Any:
+    def size(self, x: Any) -> int | None:
         """Return the size of an array."""
         # array.size is part of array api spec
         # but in practice not all backends implement it yet
@@ -140,7 +144,7 @@ class UnknownPatchedNamespace:
         # in order to be able to patch it if needed
         return x.size
 
-    def shape(self, x: Any) -> Any:
+    def shape(self, x: Any) -> tuple[int | None, ...]:
         """Return the shape of an array."""
         # array.shape is part of array api spec
         # but in practice not all backends implement it yet

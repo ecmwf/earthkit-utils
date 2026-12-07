@@ -11,7 +11,6 @@ from __future__ import annotations
 
 import re
 from abc import ABCMeta, abstractmethod
-from typing import Any
 
 import pint
 from pint import UnitRegistry
@@ -137,7 +136,7 @@ class Units(metaclass=ABCMeta):
         pass
 
     @abstractmethod
-    def __eq__(self, other: Any) -> bool:
+    def __eq__(self, other: object) -> bool:
         """Check equality with another unit."""
         pass
 
@@ -236,7 +235,7 @@ class StrUnits(Units):
         """Return the stored unit string."""
         return self._units
 
-    def __eq__(self, other: Any) -> bool:
+    def __eq__(self, other: object) -> bool:
         """Check equality by comparing string representations.
 
         Parameters
@@ -249,6 +248,8 @@ class StrUnits(Units):
         bool
             ``True`` if the string representations are equal.
         """
+        if not (other is None or isinstance(other, (str, pint.Unit, Units))):
+            return NotImplemented
         other = Units.from_any(other)
         return str(other) == self._units
 
@@ -307,7 +308,7 @@ class PintUnits(Units):
         """Return the string form of the Pint unit."""
         return str(self._units)
 
-    def __eq__(self, other: Any) -> bool:
+    def __eq__(self, other: object) -> bool:
         """Check equality against another unit.
 
         Parameters
@@ -321,6 +322,8 @@ class PintUnits(Units):
             ``True`` if both units have the same string representation, or
             if both have no Pint representation and compare equal.
         """
+        if not (other is None or isinstance(other, (str, pint.Unit, Units))):
+            return NotImplemented
         other = Units.from_any(other)
         self_pint = self.to_pint()
         other_pint = other.to_pint()
