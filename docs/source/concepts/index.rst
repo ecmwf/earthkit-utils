@@ -11,3 +11,5 @@ single, well-tested implementation rather than duplicating the logic themselves.
    :maxdepth: 1
 
    Units <units>
+   Command line interface <cli>
+   Writing earthkit commands <cli-developers>
