@@ -31,10 +31,17 @@ that have not yet been added to earthkit-utils; the final goal is to store all p
 here, in ``_PARAMS``.
 """
 
+from __future__ import annotations
+
+from typing import Any
+
+# A single parameter definition, e.g. {"variable": "2t", "units": "K", ...}
+ParamDefinition = dict[str, Any]
+
 # Keys every parameter definition must provide. "paramId" and "edition" are optional.
 _REQUIRED_KEYS = ("variable", "units", "long_name", "standard_name", "cf_units")
 
-_PARAMS = {
+_PARAMS: dict[str, ParamDefinition] = {
     "10m_wind_direction": {
         "variable": "10wdir",
         "units": "degrees",
@@ -488,10 +495,10 @@ class _ParamDB:
     all parameters here, in ``_PARAMS``.
     """
 
-    def __init__(self):
-        self.params = _PARAMS
+    def __init__(self) -> None:
+        self.params: dict[str, ParamDefinition] = _PARAMS
 
-    def check_definitions(self, definitions):
+    def check_definitions(self, definitions: dict[str, ParamDefinition] | None) -> None:
         """Check a caller-supplied set of parameter definitions.
 
         Parameters
@@ -516,7 +523,7 @@ class _ParamDB:
             if missing:
                 raise ValueError(f"Definition of parameter '{name}' is missing required key(s): {', '.join(missing)}")
 
-    def get(self, name, definitions=None):
+    def get(self, name: str, definitions: dict[str, ParamDefinition] | None = None) -> ParamDefinition:
         """Return the definition of parameter ``name``.
 
         Parameters
@@ -536,7 +543,9 @@ class _ParamDB:
             return definitions[name]
         return self.params[name]
 
-    def field_parameter_metadata(self, name, definitions=None):
+    def field_parameter_metadata(
+        self, name: str, definitions: dict[str, ParamDefinition] | None = None
+    ) -> dict[str, Any]:
         """Return the Field metadata associated with parameter ``name``.
 
         Parameters
@@ -553,7 +562,9 @@ class _ParamDB:
             "parameter.standard_name": param_item["standard_name"],
         }
 
-    def xarray_variable_and_metadata(self, name, definitions=None):
+    def xarray_variable_and_metadata(
+        self, name: str, definitions: dict[str, ParamDefinition] | None = None
+    ) -> tuple[str, dict[str, Any]]:
         """Return the xarray variable name and metadata associated with parameter ``name``.
 
         Parameters
