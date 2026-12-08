@@ -79,7 +79,7 @@ def _field_ufunc(
     param_ids = fieldlist_ufunc_kwargs.get("param_ids", {})
     default_parameter = fieldlist_ufunc_kwargs.get("default_parameter")
 
-    name = None
+    name: str | None = None
     var_in: Any = None
     if parameters:
         var_in = field.get("parameter.variable", default=None)
@@ -186,7 +186,7 @@ def fieldlist_ufunc(
     # about lengths
     safe_args = [arg if arg is not None else repeat(None) for arg in args]
 
-    result = []
+    result: list[Field] = []
     for fields in zip(*safe_args):
         result.append(
             _field_ufunc(

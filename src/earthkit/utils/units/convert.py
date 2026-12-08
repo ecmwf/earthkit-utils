@@ -6,39 +6,50 @@
 # granted to it by virtue of its status as an intergovernmental organisation
 # nor does it submit to any jurisdiction.
 
+from __future__ import annotations
+
 import logging
 import sys
-from typing import TYPE_CHECKING, Any, TypeAlias, Union
+from collections.abc import Hashable, Mapping
+from typing import TYPE_CHECKING, Any, TypeAlias, TypeVar, Union
 
 import pint
+
+from earthkit.utils._typing import ArrayLike
 
 from .units import Q_, StrUnits, Units
 
 LOG = logging.getLogger(__name__)
 
-ArrayLike: TypeAlias = Any
 UnitLike: TypeAlias = Union[str, pint.Unit, Units]
 UnitSpec: TypeAlias = Union[UnitLike, dict[str, UnitLike], None]
+
+_T = TypeVar("_T")
 
 if TYPE_CHECKING:
     import xarray  # type: ignore[import]
 
 
-def is_module_loaded(module_name):
+def is_module_loaded(module_name: str) -> bool:
     return module_name in sys.modules
 
 
-def _check_errors(errors):
+def _check_errors(errors: str) -> None:
     if errors not in ("raise", "ignore"):
         raise ValueError(f"errors must be 'raise' or 'ignore', got {errors!r}")
 
 
-def _not_converted(data, errors, message):
+def _not_converted(data: _T, errors: str, message: str) -> _T:
     """Raise ``message`` when ``errors="raise"``, otherwise log it and return ``data`` unchanged."""
     if errors == "raise":
         raise ValueError(message)
     LOG.warning(message)
     return data
+
+
+def _lookup_units(units: Mapping[Any, UnitLike], name: Hashable, default: UnitLike | None = None) -> UnitLike | None:
+    """Return the units of variable ``name`` from a mapping keyed by variable name, or ``default``."""
+    return units.get(name, default)
 
 
 def are_equal(unit_1: UnitLike | None, unit_2: UnitLike | None) -> bool:
@@ -118,11 +129,11 @@ def convert_array(
 
 
 def convert_dataarray(
-    data: "xarray.DataArray",
+    data: xarray.DataArray,
     target_units: UnitSpec = None,
     source_units: UnitSpec = None,
     errors: str = "ignore",
-) -> "xarray.DataArray":
+) -> xarray.DataArray:
     """
     Convert the units of an xarray.DataArray.
 
@@ -161,7 +172,7 @@ def convert_dataarray(
 
     # Resolve target units
     if isinstance(target_units, dict):
-        target_units_resolved = target_units.get(data.name)
+        target_units_resolved = _lookup_units(target_units, data.name)
     else:
         target_units_resolved = target_units
     if target_units_resolved is None:
@@ -171,7 +182,7 @@ def convert_dataarray(
 
     # Resolve source units
     if isinstance(source_units, dict):
-        source_units_resolved = source_units.get(data.name, data.attrs.get("units"))
+        source_units_resolved = _lookup_units(source_units, data.name, data.attrs.get("units"))
     elif isinstance(source_units, str):
         source_units_resolved = source_units
     else:
@@ -214,11 +225,11 @@ def are_compatible(unit_1: UnitLike | None, unit_2: UnitLike | None) -> bool:
 
 
 def convert_dataset(
-    data: "xarray.Dataset",
+    data: xarray.Dataset,
     target_units: UnitSpec = None,
     source_units: UnitSpec = None,
     errors: str = "ignore",
-) -> "xarray.Dataset":
+) -> xarray.Dataset:
     """
     Convert the units of variables in an xarray.Dataset.
 
@@ -270,7 +281,7 @@ def convert_dataset(
     for name, da in data.data_vars.items():
         # Get target units for this variable; variables without target units are not requested
         if isinstance(target_units, dict):
-            target_units_for_var = target_units.get(name)
+            target_units_for_var = _lookup_units(target_units, name)
         else:
             target_units_for_var = target_units
         if target_units_for_var is None:
@@ -279,7 +290,7 @@ def convert_dataset(
         # Get source units for this variable, checking in order:
         source_units_for_var = da.attrs.get("units")
         if isinstance(source_units, dict):
-            source_units_for_var = source_units.get(name, source_units_for_var)
+            source_units_for_var = _lookup_units(source_units, name, source_units_for_var)
         elif isinstance(source_units, str):
             if not are_equal(source_units, source_units_for_var):
                 continue
