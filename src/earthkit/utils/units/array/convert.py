@@ -61,7 +61,7 @@ def convert(
 
     if isinstance(target_units, list):
         if any(are_compatible(a, b) for a, b in combinations(target_units, 2)):
-            raise ValueError(f"Ambiguous target units, some are compatible: {target_units}")
+            raise ValueError(f"Ambiguous target units, must be mutually incompatible: {target_units}")
         for units in target_units:
             try:
                 return convert(data, units, source_units, errors="raise")
