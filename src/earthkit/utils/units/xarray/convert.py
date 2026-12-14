@@ -37,9 +37,9 @@ def convert(
         to the one unit in it compatible with its source units; two compatible
         units in the list are ambiguous and always raise. A dict maps
         DataArray/variable names to units (or lists of units): the Dataset
-        variables not in it are left unchanged, while a key that is not a
-        variable of the Dataset, or a DataArray whose name is not a key, cannot
-        be converted (see ``errors``).
+        variables not in it are left unchanged and keys that are not a
+        variable of the Dataset are ignored, while a DataArray whose name is
+        not a key cannot be converted (see ``errors``).
     source_units : str, pint.Unit, Units, list or dict, optional
         The units of the data, overriding the ``units`` attribute. A dict maps
         DataArray/variable names to units, falling back to the ``units`` attribute.
@@ -71,13 +71,6 @@ def convert(
         raise ValueError("source_units can only be a list with filter_by_source_units=True")
 
     if isinstance(data, xr.Dataset):
-        if isinstance(target_units, dict):
-            missing = sorted(set(target_units) - set(data.data_vars))
-            if missing:
-                message = f"target_units refers to variables not in the Dataset: {missing}"
-                if errors == "raise":
-                    raise ValueError(message)
-                LOG.warning(message)
         return data.assign({
             name: convert(var, target_units, source_units, errors, filter_by_source_units)
             for name, var in data.data_vars.items()

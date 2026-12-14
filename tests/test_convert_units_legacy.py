@@ -644,7 +644,6 @@ class TestErrorsRaise:
     @pytest.mark.parametrize(
         "target_units, match",
         [
-            ({"dist": "km", "nonexistent": "degC"}, "not in the Dataset"),
             ({"dist": "kelvin"}, "Cannot convert variable 'dist'"),
             ({"flag": "km"}, "No source units found for variable 'flag'"),
             (None, "target_units must be provided"),

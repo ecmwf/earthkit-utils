@@ -730,6 +730,11 @@ DICT_CASES = {
         None,
         {"u": ([10.0, 20.0], "m s-1"), "refl": ([10.0, 20.0], "dBZ")},
     ),
+    "target-key-not-in-dataset": (
+        {"u": "km/h", "nonexistent": "K"},
+        None,
+        {"u": ([36.0, 72.0], "km/h")},
+    ),
     "source-key-not-in-dataset": (
         {"u": "km/h"},
         {"nonexistent": "K"},
@@ -786,13 +791,6 @@ DICT_NOT_CONVERTIBLE = {
         "p",
     ),
     "no-list-match": ({"u": "km/h", "t": ["km", "hPa"], "z": "km"}, None, ValueError, "any of the target units", "t"),
-    "key-not-in-dataset": (
-        {"u": "km/h", "z": "km", "nonexistent": "degC"},
-        None,
-        ValueError,
-        "not in the Dataset",
-        "nonexistent",
-    ),
 }
 
 

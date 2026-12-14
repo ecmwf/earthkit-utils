@@ -7,15 +7,13 @@
 # nor does it submit to any jurisdiction.
 
 import warnings
-from typing import Any, TypeAlias
 
 import numpy as np
 
+from earthkit.utils._typing import ArrayLike
 from earthkit.utils.decorators import dispatch
 
 from .units import Units
-
-ArrayLike: TypeAlias = Any
 
 
 def convert(

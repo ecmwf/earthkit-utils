@@ -8,16 +8,15 @@
 
 import logging
 from itertools import combinations
-from typing import Any, TypeAlias
 
 import numpy as np
+
+from earthkit.utils._typing import ArrayLike
 
 from ..convert import are_compatible
 from ..units import Units, get_registry
 
 LOG = logging.getLogger(__name__)
-
-ArrayLike: TypeAlias = Any
 
 
 def convert(

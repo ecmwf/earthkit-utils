@@ -10,7 +10,7 @@
 from __future__ import annotations
 
 import re
-from abc import ABC, abstractmethod
+from abc import ABCMeta, abstractmethod
 from functools import cache
 from typing import TYPE_CHECKING, Any
 
@@ -20,10 +20,22 @@ if TYPE_CHECKING:
 
 @cache
 def get_registry() -> pint.UnitRegistry:
-    """Return the Pint unit registry shared by earthkit, creating it on first use."""
+    """Return the Pint unit registry shared by earthkit, creating it on first use.
+
+    Pint is an optional dependency, so it is only imported when units are used.
+    """
     import pint
 
     return pint.UnitRegistry()
+
+
+def __getattr__(name: str) -> Any:
+    # ``ureg`` and ``Q_`` are created lazily so that importing this module does not require Pint
+    if name == "ureg":
+        return get_registry()
+    if name == "Q_":
+        return get_registry().Quantity
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 
 UNITS_PATTERN_1 = re.compile(r"(?<=[a-zA-Z0-9])\s+(?=[a-zA-Z])")
@@ -49,9 +61,11 @@ def _prepare_str(units: str | None = None) -> str:
     """
     if units is None:
         units = "dimensionless"
-    elif not isinstance(units, str):
-        raise TypeError(f"Unsupported type for units: {type(units)}")
-    elif units in UNIT_STR_ALIASES:
+
+    if not isinstance(units, str):
+        raise ValueError(f"Unsupported type for units: {type(units)}")
+
+    if units in UNIT_STR_ALIASES:
         units = UNIT_STR_ALIASES[units]
 
     # Replace spaces between unit chunks with dots (e.g. "m s-1" -> "m*s-1")
@@ -64,30 +78,26 @@ def _prepare_str(units: str | None = None) -> str:
     return units
 
 
-def _parse(units: str | None) -> pint.Unit | None:
-    """Parse ``units`` with Pint, returning None when it is not a unit Pint understands."""
-    ureg = get_registry()
-    try:
-        return ureg(_prepare_str(units)).units
-    # Unit strings come from arbitrary metadata, and Pint raises many different
-    # exceptions (including from tokenize and arithmetic) for strings it cannot parse
-    except Exception:
-        return None
+class Units(metaclass=ABCMeta):
+    """Abstract base class representing a physical unit.
 
+    Provides an interface for unit representations that may or may not
+    be backed by a Pint unit.
 
-class Units(ABC):
-    """Abstract base class of a physical unit.
-
-    Use :meth:`from_any` to create a unit. It returns one of:
+    Two concrete implementations exist:
 
     :class:`PintUnits`
-        Wraps a :class:`pint.Unit`. Created when Pint can parse the input;
-        :meth:`to_pint` returns the Pint unit.
+        Wraps a :class:`pint.Unit` object.  Created when the input string can
+        be successfully parsed by Pint.  :meth:`to_pint` returns the
+        underlying :class:`pint.Unit`, enabling further Pint-based arithmetic
+        and dimensional analysis.
     :class:`StrUnits`
-        Keeps the unit as an opaque string. Created when Pint cannot parse the
-        input (e.g. ``"code table"`` or ``"dBZ"``, common in GRIB and NetCDF
-        metadata). It can be compared and printed but not converted, and
-        :meth:`to_pint` returns ``None``.
+        Stores the unit as a plain string.  Created as a fallback when Pint
+        cannot parse the input.  :meth:`to_pint` returns ``None``.
+
+    Use :meth:`to_pint` to obtain the underlying :class:`pint.Unit` when
+    interoperability with the Pint library is needed.  Callers should guard
+    against ``None`` to handle unrecognised unit strings gracefully.
 
     Examples
     --------
@@ -126,17 +136,63 @@ class Units(ABC):
     >>> Units.from_any("(0 - 1)") == "%"
     True
 
-    Unknown unit strings are kept as-is and return ``None`` from
+    Unknown unit strings are stored as-is and return ``None`` from
     :meth:`to_pint`:
 
-    >>> u_invalid = Units.from_any("code table")
-    >>> type(u_invalid).__name__
-    'StrUnits'
+    >>> u_invalid = Units.from_any("invalid")
     >>> str(u_invalid)
-    'code table'
+    'invalid'
     >>> u_invalid.to_pint() is None
     True
     """
+
+    @abstractmethod
+    def __repr__(self) -> str:
+        """Return the string representation of the unit."""
+        pass
+
+    @abstractmethod
+    def __str__(self) -> str:
+        """Return the string form of the unit."""
+        pass
+
+    @abstractmethod
+    def __eq__(self, other: object) -> bool:
+        """Check equality with another unit."""
+        pass
+
+    @abstractmethod
+    def __hash__(self) -> int:
+        """Return a hash of the unit."""
+        pass
+
+    @abstractmethod
+    def __getstate__(self) -> dict[str, str]:
+        """Return a picklable state dictionary."""
+        pass
+
+    @abstractmethod
+    def __setstate__(self, state: dict[str, str]) -> None:
+        """Restore the unit from a state dictionary.
+
+        Parameters
+        ----------
+        state : dict
+            The state dictionary previously returned by ``__getstate__``.
+        """
+        pass
+
+    @abstractmethod
+    def to_pint(self) -> pint.Unit | None:
+        """Return the underlying Pint unit, or ``None`` if not available.
+
+        Returns
+        -------
+        pint.Unit or None
+            The Pint unit, or ``None`` if this unit cannot be represented
+            as a Pint unit.
+        """
+        pass
 
     @staticmethod
     def from_any(units: str | pint.Unit | Units | None) -> Units:
@@ -145,13 +201,15 @@ class Units(ABC):
         Parameters
         ----------
         units : str, None, pint.Unit, or Units
-            The unit. ``None`` means dimensionless. Existing :class:`Units`
-            instances are returned unchanged.
+            The unit to convert.  Strings and ``None`` are parsed and, where
+            possible, resolved to a Pint-backed unit.  ``pint.Unit`` objects
+            are wrapped directly.  Existing :class:`Units` instances are
+            returned unchanged.
 
         Returns
         -------
-        PintUnits or StrUnits
-            A :class:`PintUnits` when Pint can parse the unit, otherwise a :class:`StrUnits`.
+        Units
+            A :class:`PintUnits` or :class:`StrUnits` instance.
 
         Raises
         ------
@@ -160,77 +218,193 @@ class Units(ABC):
         """
         import pint
 
-        if isinstance(units, Units):
-            return units
-        if isinstance(units, pint.Unit):
+        if isinstance(units, str) or units is None:
+            units = _prepare_str(units)
+            # TODO: consider the range of exceptions that we accept here.
+            try:
+                return PintUnits(get_registry()(units).units)
+            except (pint.errors.UndefinedUnitError, AssertionError, AttributeError, pint.errors.DefinitionSyntaxError):
+                return StrUnits(units)
+        elif isinstance(units, pint.Unit):
             return PintUnits(units)
-        if units is None or isinstance(units, str):
-            parsed = _parse(units)
-            return StrUnits(units) if parsed is None else PintUnits(parsed)
-        raise TypeError(f"Unsupported type for units: {type(units)}")
+        elif isinstance(units, Units):
+            return units
 
-    @abstractmethod
-    def to_pint(self) -> pint.Unit | None:
-        """Return the Pint unit, or ``None`` if Pint cannot parse the unit."""
-
-    @abstractmethod
-    def _key(self) -> str:
-        """Return the string identifying the unit, used for equality and hashing."""
-
-    def __eq__(self, other: Any) -> bool:
-        """Check equality with another unit, which can be any input accepted by :meth:`from_any`."""
-        try:
-            other = Units.from_any(other)
-        except TypeError:
-            return NotImplemented
-        return self._key() == other._key()
-
-    def __hash__(self) -> int:
-        return hash(self._key())
-
-    def __getstate__(self) -> dict:
-        return {"units": str(self)}
-
-
-class PintUnits(Units):
-    """A unit backed by a :class:`pint.Unit`."""
-
-    def __init__(self, units: pint.Unit) -> None:
-        self._units = units
-
-    def to_pint(self) -> pint.Unit:
-        return self._units
-
-    def _key(self) -> str:
-        return str(self._units)
-
-    def __str__(self) -> str:
-        return str(self._units)
-
-    def __repr__(self) -> str:
-        return repr(self._units)
-
-    def __setstate__(self, state: dict) -> None:
-        self._units = get_registry()(state["units"]).units
+        else:
+            raise TypeError(f"Unsupported type for units: {type(units)}")
 
 
 class StrUnits(Units):
-    """A unit that Pint cannot parse, kept as an opaque string."""
+    """A unit representation backed by a plain string.
+
+    Used when the unit string cannot be parsed by Pint.
+    """
 
     def __init__(self, units: str) -> None:
+        """Initialise with a unit string.
+
+        Parameters
+        ----------
+        units : str
+            The unit string to store.
+        """
         self._units = units
 
-    def to_pint(self) -> None:
-        return None
-
-    def _key(self) -> str:
-        return _prepare_str(self._units)
+    def __repr__(self) -> str:
+        """Return the stored unit string."""
+        return self._units
 
     def __str__(self) -> str:
+        """Return the stored unit string."""
         return self._units
+
+    def __eq__(self, other: object) -> bool:
+        """Check equality by comparing string representations.
+
+        Parameters
+        ----------
+        other : str, None, pint.Unit, or Units
+            The unit to compare against.
+
+        Returns
+        -------
+        bool
+            ``True`` if the string representations are equal.
+        """
+        import pint
+
+        if not (other is None or isinstance(other, (str, pint.Unit, Units))):
+            return NotImplemented
+        other = Units.from_any(other)
+        return str(other) == self._units
+
+    def __hash__(self) -> int:
+        """Return a hash based on the string representation."""
+        return hash(str(self))
+
+    def to_pint(self) -> None:
+        """Return ``None`` as this unit has no Pint representation.
+
+        Returns
+        -------
+        None
+        """
+        return None
+
+    def __getstate__(self) -> dict[str, str]:
+        """Return the pickle state dictionary.
+
+        Returns
+        -------
+        dict
+            Dictionary with key ``'units'`` containing the unit string.
+        """
+        return {"units": self._units}
+
+    def __setstate__(self, state: dict[str, str]) -> None:
+        """Restore the unit from a pickle state dictionary.
+
+        Parameters
+        ----------
+        state : dict
+            Dictionary with key ``'units'`` containing the unit string.
+        """
+        self._units = state["units"]
+
+
+class PintUnits(Units):
+    """A unit representation backed by a :class:`pint.Unit` object."""
+
+    def __init__(self, units: pint.Unit) -> None:
+        """Initialise with a Pint unit.
+
+        Parameters
+        ----------
+        units : pint.Unit
+            The Pint unit to wrap.
+        """
+        self._units = units
 
     def __repr__(self) -> str:
+        """Return the Pint unit's repr."""
+        return self._units.__repr__()
+
+    def __str__(self) -> str:
+        """Return the string form of the Pint unit."""
+        return str(self._units)
+
+    def __eq__(self, other: object) -> bool:
+        """Check equality against another unit.
+
+        Parameters
+        ----------
+        other : str, None, pint.Unit, or Units
+            The unit to compare against.
+
+        Returns
+        -------
+        bool
+            ``True`` if both units have the same string representation, or
+            if both have no Pint representation and compare equal.
+        """
+        import pint
+
+        if not (other is None or isinstance(other, (str, pint.Unit, Units))):
+            return NotImplemented
+        other = Units.from_any(other)
+        self_pint = self.to_pint()
+        other_pint = other.to_pint()
+        if self_pint is None and other_pint is None:
+            return self_pint == other_pint
+
+        return str(self) == str(other)
+
+    def __hash__(self) -> int:
+        """Return a hash based on the string representation."""
+        return hash(str(self))
+
+    def to_pint(self) -> pint.Unit | None:
+        """Return the underlying Pint unit.
+
+        Returns
+        -------
+        pint.Unit
+            The wrapped Pint unit.
+        """
         return self._units
 
-    def __setstate__(self, state: dict) -> None:
-        self._units = state["units"]
+    @staticmethod
+    def _to_pint(units: str) -> pint.Unit:
+        """Parse a unit string into a Pint unit.
+
+        Parameters
+        ----------
+        units : str
+            A Pint-compatible unit string.
+
+        Returns
+        -------
+        pint.Unit
+            The parsed Pint unit.
+        """
+        return get_registry()(units).units
+
+    def __getstate__(self) -> dict[str, str]:
+        """Return the pickle state dictionary.
+
+        Returns
+        -------
+        dict
+            Dictionary with key ``'units'`` containing the unit as a string.
+        """
+        return {"units": str(self)}
+
+    def __setstate__(self, state: dict[str, str]) -> None:
+        """Restore the unit from a pickle state dictionary.
+
+        Parameters
+        ----------
+        state : dict
+            Dictionary with key ``'units'`` containing a unit string.
+        """
+        self._units = PintUnits._to_pint(state["units"])
