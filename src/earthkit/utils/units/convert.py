@@ -6,7 +6,10 @@
 # granted to it by virtue of its status as an intergovernmental organisation
 # nor does it submit to any jurisdiction.
 
+from __future__ import annotations
+
 import warnings
+from typing import TYPE_CHECKING, TypeAlias, Union
 
 import numpy as np
 
@@ -15,11 +18,17 @@ from earthkit.utils.decorators import dispatch
 
 from .units import Units
 
+if TYPE_CHECKING:
+    import pint
+
+UnitLike: TypeAlias = Union[str, "pint.Unit", Units]
+UnitSpec: TypeAlias = Union[UnitLike, list[UnitLike], dict[str, Union[UnitLike, list[UnitLike]]], None]
+
 
 def convert(
     data: ArrayLike,
-    target_units,
-    source_units=None,
+    target_units: UnitSpec,
+    source_units: UnitSpec = None,
     errors: str = "raise",
     filter_by_source_units: bool = False,
 ) -> ArrayLike:
@@ -69,7 +78,7 @@ def convert(
     return dispatched(data, target_units, source_units, errors=errors, filter_by_source_units=filter_by_source_units)
 
 
-def are_equal(unit_1, unit_2) -> bool:
+def are_equal(unit_1: UnitLike | None, unit_2: UnitLike | None) -> bool:
     """
     Check if two units are equivalent.
 
@@ -88,13 +97,13 @@ def are_equal(unit_1, unit_2) -> bool:
     return Units.from_any(unit_1) == Units.from_any(unit_2)
 
 
-def are_compatible(unit_1, unit_2) -> bool:
+def are_compatible(unit_1: UnitLike | None, unit_2: UnitLike | None) -> bool:
     """
     Check if data can be converted from one unit to another.
 
-    Units are compatible when they are equal, including equal units that Pint
-    does not recognise (e.g. "dBZ"), or when both are recognised by Pint and
-    have the same dimensionality. This matches when :func:`convert_units` succeeds.
+    Units are compatible when they are equal, including equal :class:`StrUnits`
+    that Pint does not recognise (e.g. "dBZ"), or when both are :class:`PintUnits`
+    with the same dimensionality. This matches when :func:`convert` succeeds.
 
     Parameters
     ----------
@@ -111,15 +120,17 @@ def are_compatible(unit_1, unit_2) -> bool:
     unit_1, unit_2 = Units.from_any(unit_1), Units.from_any(unit_2)
     if unit_1 == unit_2:
         return True
-    if unit_1.to_pint() is None or unit_2.to_pint() is None:
+    pint_1, pint_2 = unit_1.to_pint(), unit_2.to_pint()
+    # StrUnits, which Pint does not recognise, are only compatible with equal units
+    if pint_1 is None or pint_2 is None:
         return False
-    return unit_1.to_pint().is_compatible_with(unit_2.to_pint())
+    return pint_1.is_compatible_with(pint_2)
 
 
 def convert_units(
     data: ArrayLike,
-    target_units=None,
-    source_units=None,
+    target_units: UnitSpec = None,
+    source_units: UnitSpec = None,
     errors: str = "ignore",
     filter_by_source_units: bool = True,
 ) -> ArrayLike:
@@ -144,8 +155,8 @@ def convert_units(
 
 def convert_array(
     data: ArrayLike,
-    target_units=None,
-    source_units=None,
+    target_units: UnitSpec = None,
+    source_units: UnitSpec = None,
     errors: str = "ignore",
 ) -> ArrayLike:
     """Deprecated, use :func:`earthkit.utils.units.convert` instead.
@@ -165,8 +176,8 @@ def convert_array(
 
 def convert_dataarray(
     data: ArrayLike,
-    target_units=None,
-    source_units=None,
+    target_units: UnitSpec = None,
+    source_units: UnitSpec = None,
     errors: str = "ignore",
 ) -> ArrayLike:
     """Deprecated, use :func:`earthkit.utils.units.convert` instead.
@@ -184,8 +195,8 @@ def convert_dataarray(
 
 def convert_dataset(
     data: ArrayLike,
-    target_units=None,
-    source_units=None,
+    target_units: UnitSpec = None,
+    source_units: UnitSpec = None,
     errors: str = "ignore",
     filter_by_source_units: bool = True,
 ) -> ArrayLike:

@@ -6,6 +6,8 @@
 # granted to it by virtue of its status as an intergovernmental organisation
 # nor does it submit to any jurisdiction.
 
+from __future__ import annotations
+
 import logging
 from itertools import combinations
 
@@ -13,16 +15,16 @@ import numpy as np
 
 from earthkit.utils._typing import ArrayLike
 
-from ..convert import are_compatible
-from ..units import Units, get_registry
+from ..convert import UnitLike, are_compatible
+from ..units import StrUnits, Units, get_registry
 
 LOG = logging.getLogger(__name__)
 
 
 def convert(
     data: ArrayLike,
-    target_units,
-    source_units=None,
+    target_units: UnitLike | list[UnitLike],
+    source_units: UnitLike | None = None,
     errors: str = "raise",
     filter_by_source_units: bool = False,
 ) -> ArrayLike:
@@ -76,8 +78,8 @@ def convert(
     if source == target:
         return data
 
-    # Pint treats a None unit as dimensionless, which would silently give wrong results
-    if source.to_pint() is None or target.to_pint() is None:
+    # StrUnits, which Pint does not recognise, cannot be converted
+    if isinstance(source, StrUnits) or isinstance(target, StrUnits):
         message = f"Cannot convert between unrecognised units: {source_units} -> {target_units}"
         if errors == "raise":
             raise ValueError(message)

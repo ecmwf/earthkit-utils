@@ -6,21 +6,24 @@
 # granted to it by virtue of its status as an intergovernmental organisation
 # nor does it submit to any jurisdiction.
 
+from __future__ import annotations
+
 import logging
 from itertools import combinations
+from typing import cast
 
 import xarray as xr
 
 from .. import array
-from ..convert import are_compatible, are_equal
+from ..convert import UnitLike, UnitSpec, are_compatible, are_equal
 
 LOG = logging.getLogger(__name__)
 
 
 def convert(
     data: xr.DataArray | xr.Dataset,
-    target_units,
-    source_units=None,
+    target_units: UnitSpec,
+    source_units: UnitSpec = None,
     errors: str = "raise",
     filter_by_source_units: bool = False,
 ) -> xr.DataArray | xr.Dataset:
@@ -89,7 +92,8 @@ def convert(
         return data
 
     if filter_by_source_units:
-        allowed = source_units if isinstance(source_units, list) else [source_units]
+        # source_units was checked above: not None or a dict
+        allowed = source_units if isinstance(source_units, list) else [cast(UnitLike, source_units)]
         matching = [units for units in allowed if are_equal(units, data.attrs.get("units"))]
         if not matching:
             LOG.debug(f"Units of '{data.name}' do not match source_units {source_units}, not converting")
