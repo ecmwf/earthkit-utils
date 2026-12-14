@@ -11,19 +11,26 @@ from earthkit.utils.units.convert import (
     UnitSpec,
     are_compatible,
     are_equal,
+    convert,
     convert_array,
     convert_dataarray,
     convert_dataset,
     convert_units,
 )
-from earthkit.utils.units.units import Units
+from earthkit.utils.units.units import PintUnits, StrUnits, Units
+
+# TODO: remove the deprecated convert_units, convert_array, convert_dataarray and
+# convert_dataset once earthkit-data and earthkit-plots use convert.
 
 __all__ = [
+    "PintUnits",
+    "StrUnits",
     "UnitLike",
     "UnitSpec",
     "Units",
     "are_compatible",
     "are_equal",
+    "convert",
     "convert_array",
     "convert_dataarray",
     "convert_dataset",

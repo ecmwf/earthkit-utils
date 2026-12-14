@@ -11,12 +11,32 @@ from __future__ import annotations
 
 import re
 from abc import ABCMeta, abstractmethod
+from functools import cache
+from typing import TYPE_CHECKING, Any
 
-import pint
-from pint import UnitRegistry
+if TYPE_CHECKING:
+    import pint
 
-ureg: UnitRegistry = UnitRegistry()
-Q_: type[pint.Quantity] = ureg.Quantity
+
+@cache
+def get_registry() -> pint.UnitRegistry:
+    """Return the Pint unit registry shared by earthkit, creating it on first use.
+
+    Pint is an optional dependency, so it is only imported when units are used.
+    """
+    import pint
+
+    return pint.UnitRegistry()
+
+
+def __getattr__(name: str) -> Any:
+    # ``ureg`` and ``Q_`` are created lazily so that importing this module does not require Pint
+    if name == "ureg":
+        return get_registry()
+    if name == "Q_":
+        return get_registry().Quantity
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+
 
 UNITS_PATTERN_1 = re.compile(r"(?<=[a-zA-Z0-9])\s+(?=[a-zA-Z])")
 UNITS_PATTERN_2 = re.compile(r"([a-zA-Z])(-?\d+)")
@@ -102,11 +122,12 @@ class Units(metaclass=ABCMeta):
 
     >>> pint_unit = u.to_pint()
     >>> pint_unit
-    <Unit('meter / second')>
-    >>> from earthkit.utils.units.units import ureg
+    Unit("meter / second")
+    >>> from earthkit.utils.units.units import get_registry
+    >>> ureg = get_registry()
     >>> quantity = 10 * ureg.meter / ureg.second
     >>> quantity.to(pint_unit)
-    <Quantity(10, 'meter / second')>
+    Quantity(10.0, "meter / second")
 
     The ``(0 - 1)`` alias is recognised as a percentage:
 
@@ -192,14 +213,16 @@ class Units(metaclass=ABCMeta):
 
         Raises
         ------
-        ValueError
+        TypeError
             If *units* is of an unsupported type.
         """
+        import pint
+
         if isinstance(units, str) or units is None:
             units = _prepare_str(units)
             # TODO: consider the range of exceptions that we accept here.
             try:
-                return PintUnits(ureg(units).units)
+                return PintUnits(get_registry()(units).units)
             except (pint.errors.UndefinedUnitError, AssertionError, AttributeError, pint.errors.DefinitionSyntaxError):
                 return StrUnits(units)
         elif isinstance(units, pint.Unit):
@@ -208,7 +231,7 @@ class Units(metaclass=ABCMeta):
             return units
 
         else:
-            raise ValueError(f"Unsupported type for units: {type(units)}")
+            raise TypeError(f"Unsupported type for units: {type(units)}")
 
 
 class StrUnits(Units):
@@ -248,6 +271,8 @@ class StrUnits(Units):
         bool
             ``True`` if the string representations are equal.
         """
+        import pint
+
         if not (other is None or isinstance(other, (str, pint.Unit, Units))):
             return NotImplemented
         other = Units.from_any(other)
@@ -322,6 +347,8 @@ class PintUnits(Units):
             ``True`` if both units have the same string representation, or
             if both have no Pint representation and compare equal.
         """
+        import pint
+
         if not (other is None or isinstance(other, (str, pint.Unit, Units))):
             return NotImplemented
         other = Units.from_any(other)
@@ -360,7 +387,7 @@ class PintUnits(Units):
         pint.Unit
             The parsed Pint unit.
         """
-        return ureg(units).units
+        return get_registry()(units).units
 
     def __getstate__(self) -> dict[str, str]:
         """Return the pickle state dictionary.
