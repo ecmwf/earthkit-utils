@@ -6,7 +6,7 @@
 # granted to it by virtue of its status as an intergovernmental organisation
 # nor does it submit to any jurisdiction.
 
-"""Function decorators and wrappers for use in the downstream EarthKit packages."""
+"""Function decorators and wrappers for use in the downstream Earthkit packages."""
 
 from earthkit.utils.decorators._dispatch import dispatch
 from earthkit.utils.decorators._experimental import ExperimentalWarning, experimental
