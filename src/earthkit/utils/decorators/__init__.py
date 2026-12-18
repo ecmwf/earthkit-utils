@@ -15,6 +15,7 @@ from earthkit.utils.decorators._format_handlers import format_handler
 from earthkit.utils.decorators._thread_handlers import thread_safe_cached_property
 from earthkit.utils.decorators._xarray_ufunc import xarray_ufunc
 from earthkit.utils.decorators._fieldlist_ufunc import fieldlist_ufunc
+from earthkit.utils.decorators._import_or_prompt_install import import_or_prompt_install
 
 __all__ = [
     "ExperimentalWarning",
@@ -26,4 +27,5 @@ __all__ = [
     "dispatch",
     "xarray_ufunc",
     "fieldlist_ufunc",
+    "import_or_prompt_install",
 ]
